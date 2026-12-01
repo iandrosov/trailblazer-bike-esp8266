@@ -16,10 +16,11 @@
 #include <ESPAsyncWebServer.h>
 #include <ESP8266HTTPClient.h>
 #include <LittleFS.h>
+#include "secrets.h"  // copy secrets.example.h to secrets.h
 
 // Device access point, always available at http://192.168.4.1
-const char* apSsid = "TrailblazerBike";
-const char* apPassword = "bike12345";  // min 8 chars
+const char* apSsid = AP_SSID;
+const char* apPassword = AP_PASSWORD;
 
 // Router WiFi credentials are set at runtime via /config and persisted by the SDK
 volatile bool pendingConnect = false;
