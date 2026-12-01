@@ -30,6 +30,14 @@ The device always runs its own WiFi network (soft-AP) with a web config page. Fr
 
 After a successful connection the timer is cleared, so a later router outage still auto-reconnects (the AP may hop channels while it does). Reboot or re-submit `/config` to retry after a timeout.
 
+## Split WiFi and server config (branch `esp-config`)
+
+| Route | Change |
+|---|---|
+| `POST /config` | WiFi only. Returns 400 if `ssid` is empty; no longer touches the server URL. |
+| `GET/POST /sconfig` | New. Form prefilled with the current server URL (`%SERVER%` template); POST saves to `/server.txt`. |
+| Both pages | Link to each other, `/status`, and `/`. |
+
 ## How it works
 
 | Piece | Mechanism |
@@ -62,8 +70,8 @@ Flow: join the `TrailblazerBike` network, open `http://192.168.4.1/config` and s
 ```bash
 # Join the TrailblazerBike network, then:
 curl -s http://192.168.4.1/status
-curl -s -X POST http://192.168.4.1/config \
-  -d 'ssid=MyRouter&pass=secret&server=http://192.168.1.10:3000'
+curl -s -X POST http://192.168.4.1/config  -d 'ssid=MyRouter&pass=secret'
+curl -s -X POST http://192.168.4.1/sconfig -d 'server=http://192.168.1.10:3000'
 sleep 10; curl -s http://192.168.4.1/status   # sta_status=3 means connected; sta_ip is the router IP
 
 # Existing endpoints (via either IP):

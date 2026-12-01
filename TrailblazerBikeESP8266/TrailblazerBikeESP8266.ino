@@ -123,12 +123,28 @@ const char config_html[] PROGMEM = R"rawliteral(
 <body>
   <h2>WiFi Config</h2>
   <form method="POST" action="/config">
-    SSID <input name="ssid"><br>
+    SSID <input name="ssid" required><br>
     Password <input name="pass" type="password"><br>
-    Server URL <input name="server" placeholder="http://192.168.1.10:3000"><br>
     <input type="submit" value="Save">
   </form>
-  <p><a href="/status">Status</a></p>
+  <p><a href="/sconfig">Server Config</a> | <a href="/status">Status</a> | <a href="/">Home</a></p>
+</body>
+</html>
+)rawliteral";
+
+const char sconfig_html[] PROGMEM = R"rawliteral(
+<!DOCTYPE HTML><html>
+<head>
+  <title>Bike Server Config</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+  <h2>Server Config</h2>
+  <form method="POST" action="/sconfig">
+    Server URL <input name="server" value="%SERVER%" placeholder="http://192.168.1.10:3000"><br>
+    <input type="submit" value="Save">
+  </form>
+  <p><a href="/config">WiFi Config</a> | <a href="/status">Status</a> | <a href="/">Home</a></p>
 </body>
 </html>
 )rawliteral";
@@ -140,6 +156,10 @@ void loadServerName() {
     serverName.trim();
     f.close();
   }
+}
+
+String serverProcessor(const String& var){
+  return var == "SERVER" ? serverName : String();
 }
 
 String outputState();
@@ -194,19 +214,31 @@ void setup(){
   });
 
   server.on("/config", HTTP_POST, [](AsyncWebServerRequest *request){
-    if (request->hasParam("server", true)) {
-      File f = LittleFS.open("/server.txt", "w");
-      f.print(request->getParam("server", true)->value());
-      f.close();
-      loadServerName();
+    if (!request->hasParam("ssid", true) || !request->getParam("ssid", true)->value().length()) {
+      request->send(400, "text/plain", "SSID required.");
+      return;
     }
-    if (request->hasParam("ssid", true) && request->getParam("ssid", true)->value().length()) {
-      newSsid = request->getParam("ssid", true)->value();
-      newPass = request->hasParam("pass", true) ? request->getParam("pass", true)->value() : "";
-      // WiFi.begin must not run in the async TCP callback context
-      pendingConnect = true;
+    newSsid = request->getParam("ssid", true)->value();
+    newPass = request->hasParam("pass", true) ? request->getParam("pass", true)->value() : "";
+    // WiFi.begin must not run in the async TCP callback context
+    pendingConnect = true;
+    request->send(200, "text/plain", "WiFi saved. Check /status in ~10s.");
+  });
+
+  server.on("/sconfig", HTTP_GET, [](AsyncWebServerRequest *request){
+    request->send_P(200, "text/html", sconfig_html, serverProcessor);
+  });
+
+  server.on("/sconfig", HTTP_POST, [](AsyncWebServerRequest *request){
+    if (!request->hasParam("server", true)) {
+      request->send(400, "text/plain", "server required.");
+      return;
     }
-    request->send(200, "text/plain", "Saved. Check /status in ~10s.");
+    File f = LittleFS.open("/server.txt", "w");
+    f.print(request->getParam("server", true)->value());
+    f.close();
+    loadServerName();
+    request->send(200, "text/plain", "Server saved: " + serverName);
   });
 
   server.on("/status", HTTP_GET, [](AsyncWebServerRequest *request){
