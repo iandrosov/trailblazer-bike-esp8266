@@ -138,6 +138,8 @@ void loadServerName() {
   }
 }
 
+String outputState();
+
 // Replaces placeholder with button section in your web page
 String processor(const String& var){
   //Serial.println(var);
