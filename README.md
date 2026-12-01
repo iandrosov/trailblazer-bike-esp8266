@@ -6,7 +6,8 @@ Trailblazer Bike project IoT Sketch app for NodeMCU ESP8266
   - Pick a flash size that includes a file system, e.g. 4MB (FS:2MB OTA:~1019KB), under
     Tools → Flash Size. Without one, LittleFS can't mount and the server URL won't be
     saved. The Wi-Fi credentials still save either way.
-  - Change apPassword at :22 from the placeholder.
+  - Copy TrailblazerBikeESP8266/secrets.example.h to secrets.h and set AP_PASSWORD
+    (min 8 chars). secrets.h is gitignored.
 
   Not changed
 
@@ -32,4 +33,6 @@ Trailblazer Bike project IoT Sketch app for NodeMCU ESP8266
   sleep 10; curl -s http://192.168.4.1/status   # sta_status=3 means connected; sta_ip is the router IP
   ```
   
-  Next: compile and flash in the Arduino IDE, then run the curl test.
+  192.168.4.1 only works while joined to the TrailblazerBike network. On the home
+  network use sta_ip from /status. If saved router credentials can't connect, the
+  AP may be unreachable for up to 30s after boot until the device stops retrying.

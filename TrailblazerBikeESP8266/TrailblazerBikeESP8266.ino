@@ -27,6 +27,10 @@ volatile bool pendingConnect = false;
 String newSsid;
 String newPass;
 
+// Give up on the router after this long so the AP stops channel-hopping with STA scans
+const unsigned long staTimeoutMs = 30000;
+unsigned long staStart = 0;
+
 // Bike WebServer URL, set via /config and persisted in LittleFS. Example: "http://192.168.3.8:3000"
 String serverName = "";
 
@@ -176,7 +180,11 @@ void setup(){
   // Run own access point and join router (credentials saved from last /config) at the same time
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(apSsid, apPassword);
-  WiFi.begin();
+  Serial.println("Saved SSID: " + WiFi.SSID());
+  if (WiFi.SSID().length()) {
+    WiFi.begin();
+    staStart = millis();
+  }
 
   Serial.print("AP IP: ");
   Serial.println(WiFi.softAPIP());
@@ -245,7 +253,19 @@ void loop() {
   if (pendingConnect) {
     pendingConnect = false;
     Serial.println("Connecting to " + newSsid);
+    WiFi.setAutoReconnect(true);
     WiFi.begin(newSsid.c_str(), newPass.c_str());
+    staStart = millis();
+  }
+
+  if (staStart && WiFi.status() == WL_CONNECTED) {
+    staStart = 0;
+  } else if (staStart && millis() - staStart > staTimeoutMs) {
+    staStart = 0;
+    // Not WiFi.disconnect(): on ESP8266 it also erases the saved credentials
+    WiFi.setAutoReconnect(false);
+    wifi_station_disconnect();
+    Serial.println("STA connect failed; AP only");
   }
 
   // read the state of the switch into a local variable:

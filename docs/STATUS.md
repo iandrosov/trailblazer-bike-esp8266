@@ -1,6 +1,6 @@
 # Status: Runtime WiFi Configuration (branch `ESP8266-web`)
 
-Changes are in `TrailblazerBikeESP8266/TrailblazerBikeESP8266.ino`. They are not committed and have not been compiled (`arduino-cli` was not installed when the changes were made).
+Changes are in `TrailblazerBikeESP8266/TrailblazerBikeESP8266.ino`. The runtime config work below is committed and has been flashed and tested on the device. The AP stability fix is not yet compiled or flashed.
 
 ## Goal
 
@@ -18,6 +18,18 @@ The device always runs its own WiFi network (soft-AP) with a web config page. Fr
 | `:242-246` | `loop()` calls `WiFi.begin(newSsid, newPass)` when `pendingConnect` is set. This runs outside the async TCP callback context, where it would not be safe. |
 | `:275-282` | `HTTPClient` now uses `http.begin(WiFiClient&, url)`, so it builds on ESP8266 core 3.x. The POST is skipped when STA isn't connected or `serverName` is empty, so it no longer blocks on an unreachable host. |
 
+## AP stability fix (branch `esp-config`)
+
+**Problem:** before the router was configured, the `TrailblazerBike` AP was unreachable. Pages at `192.168.4.1` didn't load from any client. With one radio, the soft-AP shares the STA channel. When `WiFi.begin()` retries saved credentials that can't connect (stale from an older sketch, or wrong), the STA scans every channel and the AP hops with it, dropping clients.
+
+| Area | Change |
+|---|---|
+| `setup()` | Prints `Saved SSID:`. Calls `WiFi.begin()` only if a saved SSID exists, and starts the `staStart` timer. |
+| `loop()` | If STA hasn't connected within `staTimeoutMs` (30 s), turns off auto-reconnect and calls `wifi_station_disconnect()`, leaving the AP stable on one channel. Saved credentials are kept. `WiFi.disconnect()` is avoided because on ESP8266 it erases them. |
+| `loop()` (`pendingConnect`) | A new `/config` re-enables auto-reconnect and restarts the 30 s timer. |
+
+After a successful connection the timer is cleared, so a later router outage still auto-reconnects (the AP may hop channels while it does). Reboot or re-submit `/config` to retry after a timeout.
+
 ## How it works
 
 | Piece | Mechanism |
@@ -32,11 +44,11 @@ Flow: join the `TrailblazerBike` network, open `http://192.168.4.1/config` and s
 ## Before flashing
 
 - **Pick a flash size that includes a file system**, e.g. `4MB (FS:2MB OTA:~1019KB)`, under Tools → Flash Size. Without one, LittleFS cannot mount and `serverName` will not be saved. WiFi credentials still save either way.
-- **Change `apPassword`** from the placeholder (minimum 8 characters).
+- **Create `TrailblazerBikeESP8266/secrets.h`** from `secrets.example.h` and set `AP_PASSWORD` (minimum 8 characters). `secrets.h` is gitignored.
 
 ## Caveats
 
-- **Channel lock:** with a single radio, the soft-AP switches to the router's channel when STA connects, so clients on `192.168.4.1` drop briefly and reconnect.
+- **Channel lock:** with a single radio, the soft-AP switches to the router's channel when STA connects, so clients on `192.168.4.1` drop briefly and reconnect. If STA can't connect, the AP is unstable for up to 30 s after boot until the timeout stops STA.
 - **No authentication:** `/config` has none. If the device joins a shared network, add HTTP basic auth with `request->authenticate(user, pass)`.
 
 ## Known issues not addressed
@@ -65,10 +77,12 @@ curl -v --connect-timeout 5 "http://<ESP_IP>/update?state=1"  # "OK"
 |---|---|
 | Ping fails | WiFi or subnet problem: 5 GHz-only network, wrong password, guest network or client isolation |
 | Ping works, port 80 refused | Server not running: stale firmware or setup didn't finish |
-| curl works, browser fails | macOS Local Network privacy (System Settings → Privacy & Security → Local Network) |
+| curl works, browser fails | macOS Local Network privacy (System Settings → Privacy & Security → Local Network), or the VPN blocking LAN access |
+| AP pages don't load for ~30 s after boot | STA retrying saved credentials; wait for `STA connect failed; AP only` on serial |
+| `192.168.4.1` fails while on the home WiFi | `192.168.4.1` is only reachable when joined to `TrailblazerBike`; on the home LAN use `sta_ip` from `/status` |
 
 Serial monitor: `screen /dev/cu.usbserial-XXXX 115200`. It prints `AP IP:` at boot.
 
 ## Next
 
-Compile and flash from the Arduino IDE, then run the curl test.
+Compile and flash the AP stability fix, then verify: after boot with unreachable saved credentials, serial shows `STA connect failed; AP only` and `http://192.168.4.1/config` loads.
