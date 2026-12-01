@@ -15,13 +15,19 @@
 #include <ESPAsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <ESP8266HTTPClient.h>
+#include <LittleFS.h>
 
-// Replace with your WiFi network credentials for connection
-const char* ssid = "<SSID NAME";
-const char* password = "<PERSONAL PASSWORD>";
+// Device access point, always available at http://192.168.4.1
+const char* apSsid = "TrailblazerBike";
+const char* apPassword = "bike12345";  // min 8 chars
 
-// Bike WebServer hosted Domain name with URL path or IP address with PORT and path
-String serverName = "<HOST IP ADDRESS"  // Example with local WiFi: "http://192.168.3.8:3000";
+// Router WiFi credentials are set at runtime via /config and persisted by the SDK
+volatile bool pendingConnect = false;
+String newSsid;
+String newPass;
+
+// Bike WebServer URL, set via /config and persisted in LittleFS. Example: "http://192.168.3.8:3000"
+String serverName = "";
 
 const char* PARAM_INPUT_1 = "state";
 
@@ -103,6 +109,34 @@ setInterval(function ( ) {
 </html>
 )rawliteral";
 
+const char config_html[] PROGMEM = R"rawliteral(
+<!DOCTYPE HTML><html>
+<head>
+  <title>Bike Config</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+  <h2>WiFi Config</h2>
+  <form method="POST" action="/config">
+    SSID <input name="ssid"><br>
+    Password <input name="pass" type="password"><br>
+    Server URL <input name="server" placeholder="http://192.168.1.10:3000"><br>
+    <input type="submit" value="Save">
+  </form>
+  <p><a href="/status">Status</a></p>
+</body>
+</html>
+)rawliteral";
+
+void loadServerName() {
+  File f = LittleFS.open("/server.txt", "r");
+  if (f) {
+    serverName = f.readString();
+    serverName.trim();
+    f.close();
+  }
+}
+
 // Replaces placeholder with button section in your web page
 String processor(const String& var){
   //Serial.println(var);
@@ -132,16 +166,46 @@ void setup(){
   pinMode(output, OUTPUT);
   digitalWrite(output, LOW);
   pinMode(buttonPin, INPUT);
-  
-  // Connect to Wi-Fi
-  WiFi.begin(ssid, password);
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(1000);
-    Serial.println("Connecting to WiFi..");
-  }
 
-  // Print ESP Local IP Address
-  Serial.println(WiFi.localIP());
+  LittleFS.begin();
+  loadServerName();
+
+  // Run own access point and join router (credentials saved from last /config) at the same time
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.softAP(apSsid, apPassword);
+  WiFi.begin();
+
+  Serial.print("AP IP: ");
+  Serial.println(WiFi.softAPIP());
+
+  server.on("/config", HTTP_GET, [](AsyncWebServerRequest *request){
+    request->send_P(200, "text/html", config_html);
+  });
+
+  server.on("/config", HTTP_POST, [](AsyncWebServerRequest *request){
+    if (request->hasParam("server", true)) {
+      File f = LittleFS.open("/server.txt", "w");
+      f.print(request->getParam("server", true)->value());
+      f.close();
+      loadServerName();
+    }
+    if (request->hasParam("ssid", true) && request->getParam("ssid", true)->value().length()) {
+      newSsid = request->getParam("ssid", true)->value();
+      newPass = request->hasParam("pass", true) ? request->getParam("pass", true)->value() : "";
+      // WiFi.begin must not run in the async TCP callback context
+      pendingConnect = true;
+    }
+    request->send(200, "text/plain", "Saved. Check /status in ~10s.");
+  });
+
+  server.on("/status", HTTP_GET, [](AsyncWebServerRequest *request){
+    String s = "sta_status=" + String(WiFi.status()) +
+               "\nsta_ssid=" + WiFi.SSID() +
+               "\nsta_ip=" + WiFi.localIP().toString() +
+               "\nap_ip=" + WiFi.softAPIP().toString() +
+               "\nserver=" + serverName;
+    request->send(200, "text/plain", s);
+  });
 
   // Route for root / web page
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
@@ -156,8 +220,7 @@ void setup(){
     if (request->hasParam(PARAM_INPUT_1)) {
       inputMessage = request->getParam(PARAM_INPUT_1)->value();
       inputParam = PARAM_INPUT_1;
-      digitalWrite(output, inputMessage.toInt());
-      ledState = !ledState;
+      ledState = inputMessage.toInt() ? HIGH : LOW;
     }
     else {
       inputMessage = "No message sent";
@@ -176,6 +239,12 @@ void setup(){
 }
   
 void loop() {
+  if (pendingConnect) {
+    pendingConnect = false;
+    Serial.println("Connecting to " + newSsid);
+    WiFi.begin(newSsid.c_str(), newPass.c_str());
+  }
+
   // read the state of the switch into a local variable:
   int reading = digitalRead(buttonPin);
 
@@ -203,13 +272,14 @@ void loop() {
       
          // --- HTTP CLIENT code
           // Send state to MOVE MAP FORWARD IF led state = TRUE/ON
-          if(ledState == HIGH){
+          if(ledState == HIGH && WiFi.status() == WL_CONNECTED && serverName.length()){
+            WiFiClient client;
             HTTPClient http;
 
             String serverPath = serverName + "/forward";
-      
+
             // Your Domain name with URL path or IP address with path
-            http.begin(serverPath.c_str());
+            http.begin(client, serverPath);
 
             String httpRequestData = "forward";
             // Send HTTP GET request
