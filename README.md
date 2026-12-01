@@ -54,3 +54,75 @@ sleep 10; curl -s http://192.168.4.1/status
 192.168.4.1 only works while joined to the TrailblazerBike network. On the home
 network use sta_ip from /status. If saved router credentials can't connect, the
 AP may be unreachable for up to 30s after boot until the device stops retrying.
+
+## Troubleshooting
+
+### Bike server unreachable (`Error code: -1` on serial)
+
+`-1` means the ESP8266 could not open a connection to the server URL. Each failed
+POST blocks `loop()` for several seconds, so hardware button presses are missed and
+the button seems to need many clicks.
+
+Test from another machine on the same network:
+
+```bash
+curl -X POST -d forward http://<server-ip>:3000/forward
+```
+
+### Linux (Mint/Ubuntu) server setup
+
+1. Confirm the server's LAN IP:
+
+   ```bash
+   hostname -I
+   ```
+
+2. Check the server listens on all interfaces, not only localhost:
+
+   ```bash
+   ss -tlnp | grep 3000
+   ```
+
+   | Output | Meaning |
+   |---|---|
+   | `127.0.0.1:3000` or `[::1]:3000` | Localhost only; bind to `0.0.0.0` (e.g. `app.listen(3000, '0.0.0.0')`) |
+   | `0.0.0.0:3000` or `*:3000` | Reachable from the network |
+
+3. Check the firewall (ufw):
+
+   ```bash
+   sudo ufw status verbose
+   ```
+
+   If `Status: active` with `deny (incoming)`, allow the LAN on port 3000:
+
+   ```bash
+   sudo ufw allow from 192.168.0.0/24 to any port 3000 proto tcp
+   sudo ufw status numbered        # verify the rule
+   ```
+
+   Adjust `192.168.0.0/24` to your network. Mint's Firewall Configuration app
+   (`gufw`) edits the same rules.
+
+4. Test locally using the LAN IP (not `localhost`), then from another machine:
+
+   ```bash
+   curl -X POST -d forward http://<server-ip>:3000/forward
+   ```
+
+   Works locally but not remotely: firewall (step 3) or router guest
+   network / client isolation.
+
+5. Point the device at the server:
+
+   ```bash
+   curl -s -X POST http://<sta_ip>/sconfig -d 'server=http://<server-ip>:3000'
+   ```
+
+### Other
+
+| Symptom | Cause |
+|---|---|
+| curl works, browser fails (macOS) | Local Network privacy (System Settings → Privacy & Security → Local Network), or a VPN blocking LAN access |
+| `192.168.4.1` fails while on home WiFi | Only reachable when joined to `TrailblazerBike`; use `sta_ip` |
+| AP pages don't load for ~30 s after boot | STA retrying saved credentials; wait for `STA connect failed; AP only` on serial |
