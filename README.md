@@ -1,5 +1,37 @@
 # trailblazer-bike-esp8266
-Trailblazer Bike project IoT Sketch app for NodeMCU ESP8266
+Trailblazer Bike project is an IoT Sketch app for NodeMCU ESP8266, intended to build a device to work with [virtual-velo](https://github.com/iandrosov/virtual-velo) application.
+
+## Overview
+To work with ESP8266/NodeMCU type of devices requires a different developer environment from typical web apps programming. The [Arduino  IDE](https://docs.arduino.cc/software/ide/) was used for this project. For more details on how to set up the developer environment and deploy code to ESP8266 reference this blog [IoT Journey With NodeMCU - Setup for development](https://iandrosov.github.io/IoT-NodeMCU-Heroku-Part0) for reference. There are many other published documents on the same topic as well as AI harness or agents such as OpenCode, Codex or ClaudeCode will be very helpful with getting started.
+
+The Web server part of this project is only relevant to use for device connectivity and testing. Otherwise that main web interface has no other operational purpose, only as helper for debugging & testing. 
+
+## Circuit Schematic
+List of parts
+* NodeMCU/ESP8266 board
+* 5 mm LED
+* 330 Ohm resistor
+* 10k Ohm resistor
+* Push Button Switch
+* Breadboard
+* Jumper wires connectors
+
+Electronic circuit diagram followed by actual board images for illustration what real build may look like.
+
+![circuit diagram](docs/circuit.png)
+
+Real Board images assembled on a small breadboard
+
+![NodeMCU1](docs/IMG_0691.JPG)
+![NodeMCU2](docs/IMG_0692.JPG)
+![NodeMCU3](docs/IMG_0693.JPG)
+
+This is another detailed schematic illustration borrowed from [Random Nerd Tutorials](https://randomnerdtutorials.com/esp32-esp8266-web-server-physical-button)
+
+![esp8266-physical-button](docs/ESP8266-NodeMCU.png)
+
+## Build
+To build this device for development and testing NodeMCU provides a good starting point. Mainly because it is already has small board with ESP8266 and USB connector for easy power and connection to development machine. Using a standard bread-board for development & testing the circuits with connectivity is a first step to start. 
 
 ## Before flashing
 
